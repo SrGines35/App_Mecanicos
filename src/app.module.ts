@@ -1,33 +1,35 @@
 import { Module } from '@nestjs/common';
-import { ConfigModule, ConfigService } from '@nestjs/config';
+import { ConfigModule } from '@nestjs/config';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
-import databaseConfig from './config/database.config';
 import { UsersModule } from './users/users.module';
 import { AuthModule } from './auth/auth.module';
+import { MechanicsModule } from './mechanics/mechanics.module';
+import AppDataSource from './database/data-source';
 
 @Module({
   imports: [
+    // Cargamos variables de entorno globalmente
     ConfigModule.forRoot({
       isGlobal: true,
-      envFilePath: `.env.${process.env.NODE_ENV || 'development'}`,
-      load: [databaseConfig],
+      envFilePath: '.env',
     }),
 
+    // Conectamos TypeORM usando la configuración exacta de src/database/data-source.ts
     TypeOrmModule.forRootAsync({
-      inject: [ConfigService],
-      useFactory: (configService: ConfigService) => {
-        const config = configService.get('database');
-        if (!config) {
-          throw new Error('Database configuration not found');
+      useFactory: () => AppDataSource.options,
+      dataSourceFactory: async () => {
+        if (!AppDataSource.isInitialized) {
+          await AppDataSource.initialize();
         }
-        return config;
+        return AppDataSource;
       },
     }),
 
     UsersModule,
     AuthModule,
+    MechanicsModule,
   ],
   controllers: [AppController],
   providers: [AppService],
