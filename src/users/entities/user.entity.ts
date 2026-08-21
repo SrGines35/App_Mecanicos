@@ -4,10 +4,12 @@ import {
   Column,
   CreateDateColumn,
   UpdateDateColumn,
+  OneToOne,
 } from 'typeorm';
 
 import { Role } from '../../common/enums/role.enum/role.enum';
 import { Exclude } from 'class-transformer';
+import { MechanicProfile } from '../../mechanics/entities/mechanic.entity';
 
 @Entity('users')
 export class User {
@@ -27,7 +29,11 @@ export class User {
   @Column({ name: 'password_hash' })
   passwordHash!: string;
 
-  @Column({ type: 'enum', enum: Role, default: Role.CLIENTE })
+  @Column({
+    type: 'enum',
+    enum: Role,
+    default: Role.CLIENTE,
+  })
   role!: Role;
 
   @Column({ default: true })
@@ -38,4 +44,7 @@ export class User {
 
   @UpdateDateColumn({ name: 'updated_at' })
   updatedAt!: Date;
+
+  @OneToOne(() => MechanicProfile, (mechanic) => mechanic.user)
+  mechanicProfile?: MechanicProfile;
 }
