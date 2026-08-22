@@ -1,14 +1,25 @@
-import { Injectable, UnauthorizedException } from '@nestjs/common';
+import {
+  Injectable,
+  UnauthorizedException,
+} from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import * as bcrypt from 'bcrypt';
+
 import { UsersService } from '../users/users.service';
+import { User } from '../users/entities/user.entity';
 import { RegisterDto } from './dto/register.dto/register.dto';
 import { LoginDto } from './dto/login.dto/login.dto';
-import { User } from '../users/entities/user.entity';
 
 export interface AuthTokens {
   accessToken: string;
   refreshToken: string;
+}
+
+interface JwtPayload {
+  sub: string;
+  correo: string;
+  role: User['role'];
+  type: 'access' | 'refresh';
 }
 
 @Injectable()
@@ -18,57 +29,128 @@ export class AuthService {
     private readonly jwtService: JwtService,
   ) {}
 
-  async register(dto: RegisterDto): Promise<{ user: User; tokens: AuthTokens }> {
+  async register(
+    dto: RegisterDto,
+  ): Promise<{ user: Omit<User, 'passwordHash'>; tokens: AuthTokens }> {
     const user = await this.usersService.create(dto);
-    const tokens = await this.generarTokens(user);
-    return { user, tokens };
+
+    const tokens = await this.generateTokens(user);
+
+    return {
+      user: this.sanitizeUser(user),
+      tokens,
+    };
   }
 
-  async login(dto: LoginDto): Promise<{ user: User; tokens: AuthTokens }> {
+  /**
+   * Autentica un usuario mediante correo y contraseña.
+   */
+  async login(
+    dto: LoginDto,
+  ): Promise<{ user: Omit<User, 'passwordHash'>; tokens: AuthTokens }> {
     const user = await this.usersService.findByEmail(dto.correo);
+
     if (!user) {
       throw new UnauthorizedException('Credenciales inválidas');
     }
 
-    const passwordValida = await bcrypt.compare(dto.password, user.passwordHash);
-    if (!passwordValida) {
+    const passwordValid = await bcrypt.compare(
+      dto.password,
+      user.passwordHash,
+    );
+
+    if (!passwordValid) {
       throw new UnauthorizedException('Credenciales inválidas');
     }
 
     if (!user.activo) {
-      throw new UnauthorizedException('Cuenta deshabilitada, contacta a soporte');
+      throw new UnauthorizedException(
+        'Cuenta deshabilitada, contacta a soporte',
+      );
     }
 
-    const tokens = await this.generarTokens(user);
-    return { user, tokens };
+    const tokens = await this.generateTokens(user);
+
+    return {
+      user: this.sanitizeUser(user),
+      tokens,
+    };
   }
+
 
   async refresh(refreshToken: string): Promise<AuthTokens> {
     try {
-      const payload = this.jwtService.verify(refreshToken, {
-        secret: process.env.JWT_REFRESH_SECRET,
-      });
+      const payload = await this.jwtService.verifyAsync<JwtPayload>(
+        refreshToken,
+        {
+          secret: process.env.JWT_REFRESH_SECRET,
+        },
+      );
+
+      if (payload.type !== 'refresh') {
+        throw new UnauthorizedException('Token inválido');
+      }
+
+      if (!payload.sub) {
+        throw new UnauthorizedException('Token inválido');
+      }
+
       const user = await this.usersService.findById(payload.sub);
-      if (!user) throw new UnauthorizedException();
-      return this.generarTokens(user);
+
+      if (!user || !user.activo) {
+        throw new UnauthorizedException('Usuario no autorizado');
+      }
+
+      return this.generateTokens(user);
     } catch {
-      throw new UnauthorizedException('Refresh token inválido o expirado');
+      throw new UnauthorizedException(
+        'Refresh token inválido o expirado',
+      );
     }
   }
 
-  private async generarTokens(user: User): Promise<AuthTokens> {
-    const payload = { sub: user.id, correo: user.correo, role: user.role };
+  private async generateTokens(user: User): Promise<AuthTokens> {
+    const basePayload = {
+      sub: user.id,
+      correo: user.correo,
+      role: user.role,
+    };
 
-    const accessToken = await this.jwtService.signAsync(payload, {
-      secret: process.env.JWT_ACCESS_SECRET,
-      expiresIn: '15m',
-    });
+    const [accessToken, refreshToken] = await Promise.all([
+      this.jwtService.signAsync(
+        {
+          ...basePayload,
+          type: 'access',
+        },
+        {
+          secret: process.env.JWT_ACCESS_SECRET,
+          expiresIn: '15m',
+        },
+      ),
 
-    const refreshToken = await this.jwtService.signAsync(payload, {
-      secret: process.env.JWT_REFRESH_SECRET,
-      expiresIn: '7d',
-    });
+      this.jwtService.signAsync(
+        {
+          ...basePayload,
+          type: 'refresh',
+        },
+        {
+          secret: process.env.JWT_REFRESH_SECRET,
+          expiresIn: '7d',
+        },
+      ),
+    ]);
 
-    return { accessToken, refreshToken };
+    return {
+      accessToken,
+      refreshToken,
+    };
+  }
+
+  private sanitizeUser(
+    user: User,
+  ): Omit<User, 'passwordHash'> {
+    const { passwordHash, ...safeUser } = user;
+
+    return safeUser;
   }
 }
