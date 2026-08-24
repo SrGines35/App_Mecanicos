@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
+
 import { MechanicsController } from './mechanics.controller';
 import { MechanicsService } from './mechanics.service';
 import { MechanicProfile } from './entities/mechanic.entity';
@@ -8,6 +9,6 @@ import { MechanicProfile } from './entities/mechanic.entity';
   imports: [TypeOrmModule.forFeature([MechanicProfile])],
   controllers: [MechanicsController],
   providers: [MechanicsService],
-  exports: [MechanicsService],
+  exports: [MechanicsService, TypeOrmModule],
 })
 export class MechanicsModule {}

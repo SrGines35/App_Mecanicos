@@ -10,6 +10,12 @@ import {
 
 import { User } from '../../users/entities/user.entity';
 
+export enum EstadoMecanico {
+  DISPONIBLE = 'disponible',
+  OCUPADO = 'ocupado',
+  NO_DISPONIBLE = 'no_disponible',
+}
+
 @Entity('mechanic_profiles')
 export class MechanicProfile {
   @PrimaryGeneratedColumn('uuid')
@@ -30,6 +36,9 @@ export class MechanicProfile {
   @Column({ type: 'text', nullable: true })
   descripcion?: string;
 
+  @Column({ name: 'zona_trabajo', nullable: true })
+  zonaTrabajo?: string;
+
   @Column({ length: 20 })
   telefono!: string;
 
@@ -43,15 +52,22 @@ export class MechanicProfile {
   })
   ubicacion!: {
     type: 'Point';
-    coordinates: [number, number];
+    coordinates: [number, number]; // [longitud, latitud]
   };
+
+  @Column({
+    type: 'enum',
+    enum: EstadoMecanico,
+    default: EstadoMecanico.NO_DISPONIBLE,
+  })
+  estado!: EstadoMecanico;
 
   @Column({
     name: 'calificacion_promedio',
     type: 'decimal',
     precision: 3,
     scale: 2,
-    default: 0,
+    default: 5.0,
   })
   calificacionPromedio!: number;
 

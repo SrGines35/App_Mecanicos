@@ -42,9 +42,6 @@ export class AuthService {
     };
   }
 
-  /**
-   * Autentica un usuario mediante correo y contraseña.
-   */
   async login(
     dto: LoginDto,
   ): Promise<{ user: Omit<User, 'passwordHash'>; tokens: AuthTokens }> {
