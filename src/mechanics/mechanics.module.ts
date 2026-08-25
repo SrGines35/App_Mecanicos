@@ -1,8 +1,8 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
-import { MechanicsController } from './mechanics.controller';
+import { MechanicProfile } from './entities/mechanic-profile.entity';
 import { MechanicsService } from './mechanics.service';
-import { MechanicProfile } from './entities/mechanic.entity';
+import { MechanicsController } from './mechanics.controller';
 
 @Module({
   imports: [TypeOrmModule.forFeature([MechanicProfile])],
