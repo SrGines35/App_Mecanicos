@@ -15,7 +15,7 @@ export default registerAs(
 
     autoLoadEntities: true,
 
-    synchronize: false,
+    synchronize: true,
 
     logging: process.env.NODE_ENV === 'development' ? ['error', 'warn'] : ['error'],
 
