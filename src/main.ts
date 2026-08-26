@@ -6,10 +6,14 @@ async function bootstrap() {
 
   app.setGlobalPrefix('api');
 
+  // Configuración segura de CORS para producción y desarrollo
   app.enableCors({
-    origin: ['http://localhost:4200', '*'],
+    origin: [
+      'http://localhost:4200',
+      'https://sparkling-courage-production-0fdb.up.railway.app' // Tu frontend en Railway
+    ],
     methods: ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-    allowedHeaders: ['Content-Type', 'Authorization'],
+    allowedHeaders: ['Content-Type', 'Authorization', 'Accept'],
     credentials: true,
   });
 
@@ -19,5 +23,4 @@ async function bootstrap() {
   
   console.log(`Aplicación corriendo en el puerto: ${port}`);
 }
-
 bootstrap();
