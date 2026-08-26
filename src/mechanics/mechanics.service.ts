@@ -7,204 +7,234 @@ import {
 
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-
 import { MechanicProfile } from './entities/mechanic-profile.entity';
 import { CreateMechanicProfileDto } from './dto/create-mechanic-profile.dto';
 import { UpdateMechanicProfileDto } from './dto/update-mechanic-profile.dto';
 import { NearbyQueryDto } from './dto/nearby-query.dto';
 import { DisponibilidadEstado } from '../common/enums/disponibilidad.enum';
 
+export interface PerfilMecanicoResponse {
+  usuarioId: string;
+
+  nombre?: string;
+  telefono?: string;
+
+  descripcion: string;
+  latitud: number;
+  longitud: number;
+  zonaTrabajo: string;
+
+  estado: DisponibilidadEstado;
+  calificacion: number | null;
+}
+
 export interface MechanicNearby {
-  id: string;
-  nombreNegocio: string;
-  calificacionPromedio: number;
-  distanciaMetros: number;
+  usuarioId: string;
+
+  nombre?: string;
+  telefono?: string;
+
+  descripcion: string;
+  latitud: number;
+  longitud: number;
+  zonaTrabajo: string;
+
+  estado: DisponibilidadEstado;
+  calificacion: number | null;
+
+  distanciaKm: number;
 }
 
 @Injectable()
 export class MechanicsService {
-  private readonly logger = new Logger(MechanicsService.name);
+  private readonly logger = new Logger(
+    MechanicsService.name,
+  );
 
   constructor(
     @InjectRepository(MechanicProfile)
     private readonly mechanicRepository: Repository<MechanicProfile>,
   ) {}
 
+  /**
+   * Convierte la entidad de TypeORM
+   * al modelo que consume Angular.
+   */
+  private toResponse(
+    profile: MechanicProfile,
+  ): PerfilMecanicoResponse {
+    const [
+      longitud,
+      latitud,
+    ] = profile.ubicacion.coordinates;
+
+    return {
+      usuarioId: profile.userId,
+
+      nombre: profile.user?.nombre,
+      telefono: profile.user?.telefono,
+
+      descripcion: profile.descripcion,
+
+      latitud,
+      longitud,
+
+      zonaTrabajo: profile.zonaTrabajo,
+
+      estado: profile.estadoDisponibilidad,
+
+      calificacion:
+        profile.calificacionPromedio !== null &&
+        profile.calificacionPromedio !== undefined
+          ? Number(profile.calificacionPromedio)
+          : null,
+    };
+  }
+
   async createProfile(
     userId: string,
     dto: CreateMechanicProfileDto,
-  ): Promise<MechanicProfile> {
+  ): Promise<PerfilMecanicoResponse> {
     this.logger.log(
-      `Creando perfil de mecánico para userId=${userId}`,
+      `Creando perfil de mecánico userId=${userId}`,
     );
 
-    this.logger.debug(
-      `Coordenadas recibidas: lat=${dto.latitud}, lng=${dto.longitud}`,
-    );
-
-    const existente = await this.mechanicRepository.findOne({
-      where: { userId },
-    });
-
-    this.logger.debug(
-      `Perfil existente: ${existente ? 'SÍ' : 'NO'}`,
-    );
+    const existente =
+      await this.mechanicRepository.findOne({
+        where: { userId },
+      });
 
     if (existente) {
-      this.logger.warn(
-        `El usuario ${userId} ya tiene un perfil de mecánico`,
-      );
-
       throw new ConflictException(
-        'Este usuario ya tiene un perfil de taller',
+        'Este usuario ya tiene un perfil de mecánico',
       );
     }
 
-    const profile = this.mechanicRepository.create({
-      userId,
-      nombreNegocio: dto.nombreNegocio,
-      descripcion: dto.descripcion,
-      direccion: dto.direccion,
-      horario: dto.horario,
-      ubicacion: {
-        type: 'Point',
-        coordinates: [
-          dto.longitud,
-          dto.latitud,
-        ],
-      },
-    });
+    const profile =
+      this.mechanicRepository.create({
+        userId,
 
-    this.logger.debug(
-      `Perfil creado en memoria: ${JSON.stringify({
-        userId: profile.userId,
-        nombreNegocio: profile.nombreNegocio,
-        ubicacion: profile.ubicacion,
-      })}`,
+        descripcion:
+          dto.descripcion,
+
+        zonaTrabajo:
+          dto.zonaTrabajo,
+
+        estadoDisponibilidad:
+          DisponibilidadEstado.NO_DISPONIBLE,
+
+        ubicacion: {
+          type: 'Point',
+
+          coordinates: [
+            dto.longitud,
+            dto.latitud,
+          ],
+        },
+      });
+
+    const savedProfile =
+      await this.mechanicRepository.save(
+        profile,
+      );
+
+    const profileWithUser =
+      await this.mechanicRepository.findOne({
+        where: {
+          id: savedProfile.id,
+        },
+        relations: {
+          user: true,
+        },
+      });
+
+    if (!profileWithUser) {
+      throw new NotFoundException(
+        'No se pudo recuperar el perfil creado',
+      );
+    }
+
+    return this.toResponse(
+      profileWithUser,
     );
-
-    try {
-      const savedProfile =
-        await this.mechanicRepository.save(profile);
-
-      this.logger.log(
-        `Perfil guardado correctamente. profileId=${savedProfile.id}`,
-      );
-
-      return savedProfile;
-    } catch (error) {
-      this.logger.error(
-        'Error al guardar el perfil del mecánico',
-        error instanceof Error ? error.stack : String(error),
-      );
-
-      throw error;
-    }
   }
 
-  async findByUserId(userId: string): Promise<MechanicProfile> {
-    this.logger.debug(
-      `Buscando perfil para userId=${userId}`,
-    );
-
-    const profile = await this.mechanicRepository.findOne({
-      where: { userId },
-    });
+  async findByUserId(
+    userId: string,
+  ): Promise<PerfilMecanicoResponse> {
+    const profile =
+      await this.mechanicRepository.findOne({
+        where: { userId },
+        relations: {
+          user: true,
+        },
+      });
 
     if (!profile) {
-      this.logger.warn(
-        `No existe perfil para userId=${userId}`,
-      );
-
       throw new NotFoundException(
-        'Este usuario todavía no tiene perfil de taller',
+        'Este usuario todavía no tiene perfil de mecánico',
       );
     }
 
-    this.logger.debug(
-      `Perfil encontrado: profileId=${profile.id}`,
-    );
-
-    return profile;
+    return this.toResponse(profile);
   }
 
-  async findOne(id: string): Promise<MechanicProfile> {
-    this.logger.debug(
-      `Buscando mechanicProfile id=${id}`,
-    );
-
-    const profile = await this.mechanicRepository.findOne({
-      where: { id },
-    });
+  async findOne(
+    id: string,
+  ): Promise<PerfilMecanicoResponse> {
+    const profile =
+      await this.mechanicRepository.findOne({
+        where: { id },
+        relations: {
+          user: true,
+        },
+      });
 
     if (!profile) {
-      this.logger.warn(
-        `Taller no encontrado: id=${id}`,
-      );
-
       throw new NotFoundException(
-        'Taller no encontrado',
+        'Mecánico no encontrado',
       );
     }
 
-    this.logger.debug(
-      `Taller encontrado: ${profile.nombreNegocio}`,
-    );
-
-    return profile;
+    return this.toResponse(profile);
   }
 
   async update(
     userId: string,
     dto: UpdateMechanicProfileDto,
-  ): Promise<MechanicProfile> {
-    this.logger.log(
-      `Actualizando perfil para userId=${userId}`,
-    );
+  ): Promise<PerfilMecanicoResponse> {
+    const profile =
+      await this.mechanicRepository.findOne({
+        where: { userId },
+        relations: {
+          user: true,
+        },
+      });
 
-    const profile = await this.findByUserId(userId);
-
-    this.logger.debug(
-      `Perfil encontrado: ${profile.id}`,
-    );
-
-    if (dto.nombreNegocio !== undefined) {
-      this.logger.debug(
-        `Actualizando nombreNegocio`,
+    if (!profile) {
+      throw new NotFoundException(
+        'Este usuario todavía no tiene perfil de mecánico',
       );
-
-      profile.nombreNegocio = dto.nombreNegocio;
     }
 
-    if (dto.descripcion !== undefined) {
-      this.logger.debug(
-        `Actualizando descripcion`,
-      );
-
-      profile.descripcion = dto.descripcion;
+    if (
+      dto.descripcion !== undefined
+    ) {
+      profile.descripcion =
+        dto.descripcion;
     }
 
-    if (dto.direccion !== undefined) {
-      this.logger.debug(
-        `Actualizando direccion`,
-      );
-
-      profile.direccion = dto.direccion;
+    if (
+      dto.zonaTrabajo !== undefined
+    ) {
+      profile.zonaTrabajo =
+        dto.zonaTrabajo;
     }
 
-    if (dto.horario !== undefined) {
-      this.logger.debug(
-        `Actualizando horario`,
-      );
-
-      profile.horario = dto.horario;
-    }
-
-    if (dto.estadoDisponibilidad !== undefined) {
-      this.logger.debug(
-        `Actualizando estadoDisponibilidad=${dto.estadoDisponibilidad}`,
-      );
-
+    if (
+      dto.estadoDisponibilidad !==
+      undefined
+    ) {
       profile.estadoDisponibilidad =
         dto.estadoDisponibilidad;
     }
@@ -213,12 +243,9 @@ export class MechanicsService {
       dto.latitud !== undefined &&
       dto.longitud !== undefined
     ) {
-      this.logger.debug(
-        `Actualizando ubicación: lat=${dto.latitud}, lng=${dto.longitud}`,
-      );
-
       profile.ubicacion = {
         type: 'Point',
+
         coordinates: [
           dto.longitud,
           dto.latitud,
@@ -226,89 +253,166 @@ export class MechanicsService {
       };
     }
 
-    try {
-      const updatedProfile =
-        await this.mechanicRepository.save(profile);
-
-      this.logger.log(
-        `Perfil actualizado correctamente: ${updatedProfile.id}`,
+    const updatedProfile =
+      await this.mechanicRepository.save(
+        profile,
       );
 
-      return updatedProfile;
-    } catch (error) {
-      this.logger.error(
-        'Error al actualizar perfil',
-        error instanceof Error ? error.stack : String(error),
-      );
-
-      throw error;
-    }
+    return this.toResponse(
+      updatedProfile,
+    );
   }
 
   async findNearby(
     query: NearbyQueryDto,
   ): Promise<MechanicNearby[]> {
-    const radio = query.radio ?? 5000;
+    const radio =
+      query.radio ?? 5000;
 
     this.logger.log(
-      `Buscando mecánicos cercanos: lat=${query.lat}, lng=${query.lng}, radio=${radio}m`,
+      `Buscando mecánicos cercanos ` +
+        `lat=${query.lat} ` +
+        `lng=${query.lng} ` +
+        `radio=${radio}m`,
     );
 
-    try {
-      const resultados =
-        await this.mechanicRepository
-          .createQueryBuilder('mp')
-          .select('mp.id', 'id')
-          .addSelect(
-            'mp.nombre_negocio',
-            'nombreNegocio',
-          )
-          .addSelect(
-            'mp.calificacion_promedio',
-            'calificacionPromedio',
-          )
-          .addSelect(
-            'ST_Distance(mp.ubicacion, ST_MakePoint(:lng, :lat)::geography)',
-            'distanciaMetros',
-          )
-          .where(
-            'mp.estado_disponibilidad = :estado',
-            {
-              estado:
-                DisponibilidadEstado.DISPONIBLE,
-            },
-          )
-          .andWhere(
-            'ST_DWithin(mp.ubicacion, ST_MakePoint(:lng, :lat)::geography, :radio)',
-          )
-          .orderBy(
-            '"distanciaMetros"',
-            'ASC',
-          )
-          .setParameters({
-            lat: query.lat,
-            lng: query.lng,
-            radio,
-          })
-          .limit(20)
-          .getRawMany<MechanicNearby>();
+    const resultados =
+      await this.mechanicRepository
+        .createQueryBuilder('mp')
 
-      this.logger.log(
-        `Mecánicos encontrados: ${resultados.length}`,
-      );
+        .leftJoin(
+          'mp.user',
+          'user',
+        )
 
-      this.logger.debug(
-        `Resultados: ${JSON.stringify(resultados)}`,
-      );
+        .select(
+          'mp.user_id',
+          'usuarioId',
+        )
 
-      return resultados;
-    } catch (error) {
-      this.logger.error(
-        'Error ejecutando búsqueda de mecánicos cercanos',
-        error instanceof Error ? error.stack : String(error),
-      );
+        .addSelect(
+          'user.nombre',
+          'nombre',
+        )
 
-      throw error;
-    }
+        .addSelect(
+          'user.telefono',
+          'telefono',
+        )
+
+        .addSelect(
+          'mp.descripcion',
+          'descripcion',
+        )
+
+        .addSelect(
+          'mp.zona_trabajo',
+          'zonaTrabajo',
+        )
+
+        .addSelect(
+          'ST_Y(mp.ubicacion::geometry)',
+          'latitud',
+        )
+
+        .addSelect(
+          'ST_X(mp.ubicacion::geometry)',
+          'longitud',
+        )
+
+        .addSelect(
+          'mp.estado_disponibilidad',
+          'estado',
+        )
+
+        .addSelect(
+          'mp.calificacion_promedio',
+          'calificacion',
+        )
+
+        .addSelect(
+          `ST_Distance(
+            mp.ubicacion,
+            ST_SetSRID(
+              ST_MakePoint(:lng, :lat),
+              4326
+            )::geography
+          ) / 1000`,
+          'distanciaKm',
+        )
+
+        .where(
+          'mp.estado_disponibilidad = :estado',
+          {
+            estado:
+              DisponibilidadEstado.DISPONIBLE,
+          },
+        )
+
+        .andWhere(
+          `ST_DWithin(
+            mp.ubicacion,
+            ST_SetSRID(
+              ST_MakePoint(:lng, :lat),
+              4326
+            )::geography,
+            :radio
+          )`,
+        )
+
+        .setParameters({
+          lat: query.lat,
+          lng: query.lng,
+          radio,
+        })
+
+        .orderBy(
+          'distanciaKm',
+          'ASC',
+        )
+
+        .limit(20)
+
+        .getRawMany();
+
+    return resultados.map(
+      (mecanico) => ({
+        usuarioId:
+          mecanico.usuarioId,
+
+        nombre:
+          mecanico.nombre,
+
+        telefono:
+          mecanico.telefono,
+
+        descripcion:
+          mecanico.descripcion ?? '',
+
+        latitud:
+          Number(mecanico.latitud),
+
+        longitud:
+          Number(mecanico.longitud),
+
+        zonaTrabajo:
+          mecanico.zonaTrabajo ?? '',
+
+        estado:
+          mecanico.estado,
+
+        calificacion:
+          mecanico.calificacion !== null
+            ? Number(
+                mecanico.calificacion,
+              )
+            : null,
+
+        distanciaKm:
+          Number(
+            mecanico.distanciaKm,
+          ),
+      }),
+    );
   }
 }

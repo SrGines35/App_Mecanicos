@@ -22,18 +22,29 @@ export class MechanicProfile {
   @PrimaryGeneratedColumn('uuid')
   id!: string;
 
-  @OneToOne(() => User, { onDelete: 'CASCADE' })
-  @JoinColumn({ name: 'user_id' })
+  @OneToOne(() => User, {
+    onDelete: 'CASCADE',
+  })
+  @JoinColumn({
+    name: 'user_id',
+  })
   user!: User;
 
-  @Column({ name: 'user_id' })
+  @Column({
+    name: 'user_id',
+  })
   userId!: string;
 
-  @Column({ name: 'nombre_negocio', length: 150 })
-  nombreNegocio!: string;
+  @Column({
+    type: 'text',
+  })
+  descripcion!: string;
 
-  @Column({ type: 'text', nullable: true })
-  descripcion?: string;
+  @Column({
+    name: 'zona_trabajo',
+    length: 255,
+  })
+  zonaTrabajo!: string;
 
   @Index({ spatial: true })
   @Column({
@@ -43,17 +54,11 @@ export class MechanicProfile {
   })
   ubicacion!: GeoPoint;
 
-  @Column({ length: 255, nullable: true })
-  direccion?: string;
-
-  @Column({ type: 'jsonb', nullable: true })
-  horario?: Record<string, string>;
-
   @Column({
     name: 'estado_disponibilidad',
     type: 'enum',
     enum: DisponibilidadEstado,
-    default: DisponibilidadEstado.CERRADO,
+    default: DisponibilidadEstado.NO_DISPONIBLE,
   })
   estadoDisponibilidad!: DisponibilidadEstado;
 
@@ -66,12 +71,19 @@ export class MechanicProfile {
   })
   calificacionPromedio!: number;
 
-  @Column({ name: 'total_resenas', default: 0 })
+  @Column({
+    name: 'total_resenas',
+    default: 0,
+  })
   totalResenas!: number;
 
-  @CreateDateColumn({ name: 'created_at' })
+  @CreateDateColumn({
+    name: 'created_at',
+  })
   createdAt!: Date;
 
-  @UpdateDateColumn({ name: 'updated_at' })
+  @UpdateDateColumn({
+    name: 'updated_at',
+  })
   updatedAt!: Date;
 }

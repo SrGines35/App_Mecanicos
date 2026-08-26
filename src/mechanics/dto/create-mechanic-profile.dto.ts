@@ -1,38 +1,37 @@
 import { Type } from 'class-transformer';
+
 import {
   IsLatitude,
   IsLongitude,
   IsNotEmpty,
-  IsObject,
-  IsOptional,
   IsString,
   MaxLength,
 } from 'class-validator';
 
 export class CreateMechanicProfileDto {
   @IsString()
-  @IsNotEmpty({ message: 'El nombre del negocio es obligatorio' })
-  @MaxLength(150)
-  nombreNegocio!: string;
+  @IsNotEmpty({
+    message: 'La descripción es obligatoria',
+  })
+  @MaxLength(200)
+  descripcion!: string;
 
-  @IsOptional()
   @IsString()
-  descripcion?: string;
+  @IsNotEmpty({
+    message: 'La zona de trabajo es obligatoria',
+  })
+  @MaxLength(255)
+  zonaTrabajo!: string;
 
   @Type(() => Number)
-  @IsLatitude({ message: 'Latitud inválida' })
+  @IsLatitude({
+    message: 'Latitud inválida',
+  })
   latitud!: number;
 
   @Type(() => Number)
-  @IsLongitude({ message: 'Longitud inválida' })
+  @IsLongitude({
+    message: 'Longitud inválida',
+  })
   longitud!: number;
-
-  @IsOptional()
-  @IsString()
-  @MaxLength(255)
-  direccion?: string;
-
-  @IsOptional()
-  @IsObject()
-  horario?: Record<string, string>;
 }

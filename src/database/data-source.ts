@@ -1,5 +1,6 @@
 import { DataSource } from 'typeorm';
 import { config } from 'dotenv';
+import path from 'node:path';
 
 config();
 
@@ -10,7 +11,14 @@ export default new DataSource({
   username: process.env.DB_USER,
   password: process.env.DB_PASSWORD,
   database: process.env.DB_NAME,
+
   uuidExtension: 'pgcrypto',
-  entities: [__dirname + '/../**/*.entity{.ts,.js}'],
-  migrations: [__dirname + '/migrations/*{.ts,.js}'],
+
+  entities: [
+    path.join(process.cwd(), 'src/**/*.entity{.ts,.js}'),
+  ],
+
+  migrations: [
+    path.join(process.cwd(), 'src/database/migrations/*{.ts,.js}'),
+  ],
 });

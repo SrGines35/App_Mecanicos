@@ -1,5 +1,5 @@
 export enum DisponibilidadEstado {
   DISPONIBLE = 'disponible',
   OCUPADO = 'ocupado',
-  CERRADO = 'cerrado',
+  NO_DISPONIBLE = 'no_disponible',
 }
