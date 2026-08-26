@@ -1,7 +1,12 @@
-import { Injectable, ConflictException } from '@nestjs/common';
+import {
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import * as bcrypt from 'bcrypt';
+
 import { User } from './entities/user.entity';
 import { RegisterDto } from '../auth/dto/register.dto/register.dto';
 
@@ -15,29 +20,70 @@ export class UsersService {
   ) {}
 
   async findByEmail(correo: string): Promise<User | null> {
-    return this.usersRepository.findOne({ where: { correo } });
+    const correoNormalizado = correo.trim().toLowerCase();
+
+    return this.usersRepository.findOne({
+      where: {
+        correo: correoNormalizado,
+      },
+    });
   }
 
   async findById(id: string): Promise<User | null> {
-    return this.usersRepository.findOne({ where: { id } });
+    return this.usersRepository.findOne({
+      where: { id },
+    });
   }
 
   async create(dto: RegisterDto): Promise<User> {
-    const existente = await this.findByEmail(dto.correo);
+    const correo = dto.correo.trim().toLowerCase();
+
+    const existente = await this.findByEmail(correo);
+
     if (existente) {
-      throw new ConflictException('Ya existe una cuenta con ese correo');
+      throw new ConflictException(
+        'Ya existe una cuenta con ese correo',
+      );
     }
 
-    const passwordHash = await bcrypt.hash(dto.password, SALT_ROUNDS);
+    const passwordHash = await bcrypt.hash(
+      dto.password,
+      SALT_ROUNDS,
+    );
 
     const user = this.usersRepository.create({
-      nombre: dto.nombre,
-      correo: dto.correo,
-      telefono: dto.telefono,
+      nombre: dto.nombre.trim(),
+      correo,
+      telefono: dto.telefono?.trim() ?? null,
       passwordHash,
       role: dto.role,
     });
 
     return this.usersRepository.save(user);
+  }
+
+  async actualizarTelefono(
+    id: string,
+    telefono: string,
+  ): Promise<User> {
+    const user = await this.findById(id);
+
+    if (!user) {
+      throw new NotFoundException('Usuario no encontrado');
+    }
+
+    user.telefono = telefono.trim();
+
+    return this.usersRepository.save(user);
+  }
+
+  async eliminar(id: string): Promise<void> {
+    const user = await this.findById(id);
+
+    if (!user) {
+      throw new NotFoundException('Usuario no encontrado');
+    }
+
+    await this.usersRepository.remove(user);
   }
 }

@@ -9,7 +9,7 @@ import {
 
 import { Role } from '../../common/enums/role.enum/role.enum';
 import { Exclude } from 'class-transformer';
-import { MechanicProfile } from '../../mechanics/entities/mechanic.entity';
+import { MechanicProfile } from '../../mechanics/entities/mechanic-profile.entity';
 
 @Entity('users')
 export class User {
