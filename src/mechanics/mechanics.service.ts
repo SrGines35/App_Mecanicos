@@ -56,10 +56,7 @@ export class MechanicsService {
     private readonly mechanicRepository: Repository<MechanicProfile>,
   ) {}
 
-  /**
-   * Convierte la entidad de TypeORM
-   * al modelo que consume Angular.
-   */
+ 
   private toResponse(
     profile: MechanicProfile,
   ): PerfilMecanicoResponse {
