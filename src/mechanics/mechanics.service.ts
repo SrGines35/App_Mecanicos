@@ -7,11 +7,14 @@ import {
 
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
+
 import { MechanicProfile } from './entities/mechanic-profile.entity';
 import { CreateMechanicProfileDto } from './dto/create-mechanic-profile.dto';
 import { UpdateMechanicProfileDto } from './dto/update-mechanic-profile.dto';
 import { NearbyQueryDto } from './dto/nearby-query.dto';
+
 import { DisponibilidadEstado } from '../common/enums/disponibilidad.enum';
+import { Request } from '../requests/entities/request.entity';
 
 export interface PerfilMecanicoResponse {
   usuarioId: string;
@@ -26,6 +29,7 @@ export interface PerfilMecanicoResponse {
 
   estado: DisponibilidadEstado;
   calificacion: number | null;
+  totalResenas: number;
 }
 
 export interface MechanicNearby {
@@ -41,6 +45,7 @@ export interface MechanicNearby {
 
   estado: DisponibilidadEstado;
   calificacion: number | null;
+  totalResenas: number;
 
   distanciaKm: number;
 }
@@ -54,16 +59,25 @@ export class MechanicsService {
   constructor(
     @InjectRepository(MechanicProfile)
     private readonly mechanicRepository: Repository<MechanicProfile>,
+
+    @InjectRepository(Request)
+    private readonly requestsRepository: Repository<Request>,
   ) {}
 
- 
-  private toResponse(
+  /**
+   * Convierte el perfil de TypeORM
+   * al modelo que consume Angular.
+   */
+  private async toResponse(
     profile: MechanicProfile,
-  ): PerfilMecanicoResponse {
-    const [
-      longitud,
-      latitud,
-    ] = profile.ubicacion.coordinates;
+  ): Promise<PerfilMecanicoResponse> {
+    const [longitud, latitud] =
+      profile.ubicacion.coordinates;
+
+    const {
+      calificacion,
+      totalResenas,
+    } = await this.obtenerCalificacion(profile.userId);
 
     return {
       usuarioId: profile.userId,
@@ -80,11 +94,65 @@ export class MechanicsService {
 
       estado: profile.estadoDisponibilidad,
 
-      calificacion:
-        profile.calificacionPromedio !== null &&
-        profile.calificacionPromedio !== undefined
-          ? Number(profile.calificacionPromedio)
-          : null,
+      calificacion,
+      totalResenas,
+    };
+  }
+
+  /**
+   * Obtiene el promedio y total de calificaciones
+   * realizadas al mecánico mediante solicitudes completadas.
+   */
+  private async obtenerCalificacion(
+    mecanicoId: string,
+  ): Promise<{
+    calificacion: number | null;
+    totalResenas: number;
+  }> {
+    const resultado = await this.requestsRepository
+      .createQueryBuilder('solicitud')
+      .select(
+        'AVG(solicitud.calificacion)',
+        'promedio',
+      )
+      .addSelect(
+        'COUNT(solicitud.calificacion)',
+        'total',
+      )
+      .where(
+        'solicitud.mecanico_id = :mecanicoId',
+        { mecanicoId },
+      )
+      .andWhere(
+        'solicitud.calificacion IS NOT NULL',
+      )
+      .andWhere(
+        'solicitud.estado = :estado',
+        {
+          estado: 'completada',
+        },
+      )
+      .getRawOne<{
+        promedio: string | null;
+        total: string;
+      }>();
+
+    const totalResenas = Number(
+      resultado?.total ?? 0,
+    );
+
+    if (!resultado || totalResenas === 0) {
+      return {
+        calificacion: null,
+        totalResenas: 0,
+      };
+    }
+
+    return {
+      calificacion: Number(
+        Number(resultado.promedio).toFixed(1),
+      ),
+      totalResenas,
     };
   }
 
@@ -111,11 +179,9 @@ export class MechanicsService {
       this.mechanicRepository.create({
         userId,
 
-        descripcion:
-          dto.descripcion,
+        descripcion: dto.descripcion,
 
-        zonaTrabajo:
-          dto.zonaTrabajo,
+        zonaTrabajo: dto.zonaTrabajo,
 
         estadoDisponibilidad:
           DisponibilidadEstado.NO_DISPONIBLE,
@@ -214,16 +280,12 @@ export class MechanicsService {
       );
     }
 
-    if (
-      dto.descripcion !== undefined
-    ) {
+    if (dto.descripcion !== undefined) {
       profile.descripcion =
         dto.descripcion;
     }
 
-    if (
-      dto.zonaTrabajo !== undefined
-    ) {
+    if (dto.zonaTrabajo !== undefined) {
       profile.zonaTrabajo =
         dto.zonaTrabajo;
     }
@@ -263,8 +325,7 @@ export class MechanicsService {
   async findNearby(
     query: NearbyQueryDto,
   ): Promise<MechanicNearby[]> {
-    const radio =
-      query.radio ?? 5000;
+    const radio = query.radio ?? 5000;
 
     this.logger.log(
       `Buscando mecánicos cercanos ` +
@@ -322,9 +383,24 @@ export class MechanicsService {
           'estado',
         )
 
+        // Promedio de calificaciones del mecánico.
         .addSelect(
-          'mp.calificacion_promedio',
+          `(SELECT AVG(s.calificacion)
+            FROM solicitudes s
+            WHERE s.mecanico_id = mp.user_id
+              AND s.calificacion IS NOT NULL
+              AND s.estado = 'completada')`,
           'calificacion',
+        )
+
+        // Total de reseñas del mecánico.
+        .addSelect(
+          `(SELECT COUNT(s.calificacion)
+            FROM solicitudes s
+            WHERE s.mecanico_id = mp.user_id
+              AND s.calificacion IS NOT NULL
+              AND s.estado = 'completada')`,
+          'totalResenas',
         )
 
         .addSelect(
@@ -373,43 +449,54 @@ export class MechanicsService {
         .getRawMany();
 
     return resultados.map(
-      (mecanico) => ({
-        usuarioId:
-          mecanico.usuarioId,
+      (mecanico) => {
+        const totalResenas = Number(
+          mecanico.totalResenas ?? 0,
+        );
 
-        nombre:
-          mecanico.nombre,
+        return {
+          usuarioId:
+            mecanico.usuarioId,
 
-        telefono:
-          mecanico.telefono,
+          nombre:
+            mecanico.nombre,
 
-        descripcion:
-          mecanico.descripcion ?? '',
+          telefono:
+            mecanico.telefono,
 
-        latitud:
-          Number(mecanico.latitud),
+          descripcion:
+            mecanico.descripcion ?? '',
 
-        longitud:
-          Number(mecanico.longitud),
+          latitud:
+            Number(mecanico.latitud),
 
-        zonaTrabajo:
-          mecanico.zonaTrabajo ?? '',
+          longitud:
+            Number(mecanico.longitud),
 
-        estado:
-          mecanico.estado,
+          zonaTrabajo:
+            mecanico.zonaTrabajo ?? '',
 
-        calificacion:
-          mecanico.calificacion !== null
-            ? Number(
-                mecanico.calificacion,
-              )
-            : null,
+          estado:
+            mecanico.estado,
 
-        distanciaKm:
-          Number(
-            mecanico.distanciaKm,
-          ),
-      }),
+          calificacion:
+            totalResenas > 0 &&
+            mecanico.calificacion !== null
+              ? Number(
+                  Number(
+                    mecanico.calificacion,
+                  ).toFixed(1),
+                )
+              : null,
+
+          totalResenas,
+
+          distanciaKm:
+            Number(
+              mecanico.distanciaKm,
+            ),
+        };
+      },
     );
   }
 }

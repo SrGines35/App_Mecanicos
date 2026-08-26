@@ -34,12 +34,6 @@ export class MechanicsController {
     private readonly mechanicsService: MechanicsService,
   ) {}
 
-  /**
-   * GET /mechanics/nearby
-   *
-   * Obtiene los mecánicos disponibles
-   * cercanos a las coordenadas recibidas.
-   */
   @Get('nearby')
   findNearby(
     @Query() query: NearbyQueryDto,
@@ -53,12 +47,6 @@ export class MechanicsController {
     );
   }
 
-  /**
-   * GET /mechanics/profile/me
-   *
-   * Obtiene el perfil del mecánico
-   * actualmente autenticado.
-   */
   @Get('profile/me')
   @UseGuards(
     JwtAuthGuard,
@@ -77,18 +65,6 @@ export class MechanicsController {
     );
   }
 
-  /**
-   * POST /mechanics/profile
-   *
-   * Crea el perfil del mecánico
-   * actualmente autenticado.
-   *
-   * Datos esperados:
-   * - descripcion
-   * - zonaTrabajo
-   * - latitud
-   * - longitud
-   */
   @Post('profile')
   @UseGuards(
     JwtAuthGuard,
@@ -118,17 +94,6 @@ export class MechanicsController {
     );
   }
 
-  /**
-   * PATCH /mechanics/profile/me
-   *
-   * Actualiza el perfil del mecánico
-   * actualmente autenticado.
-   *
-   * También permite cambiar el estado:
-   * - disponible
-   * - ocupado
-   * - no_disponible
-   */
   @Patch('profile/me')
   @UseGuards(
     JwtAuthGuard,
@@ -153,12 +118,6 @@ export class MechanicsController {
     );
   }
 
-  /**
-   * GET /mechanics/:id
-   *
-   * Obtiene un mecánico específico
-   * mediante su ID de perfil.
-   */
   @Get(':id')
   findOne(
     @Param('id') id: string,
